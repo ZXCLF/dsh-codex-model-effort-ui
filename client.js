@@ -247,7 +247,13 @@ window.__ModuleLoader__.load({
          * 正是那条 overflow:auto/hidden 的输入区链）与根节点：它们的盒子
          * 尺寸一变（输入区长高、滚动条出现/消失、外框平移）就重跑 `align`，
          * 把弹层重新锚定到当前按钮位置。观察器回调在绘制前触发，因此漂移
-         * 不会先画出来再纠正。 */
+         * 不会先画出来再纠正。
+         *
+         * 已知残留缺口：ResizeObserver 只对「盒子尺寸变化」敏感。若按钮因
+         * 某祖先的 CSS transform / 主动画被整体平移，而所有被观察盒子尺寸
+         * 都没变，观察器不会响——这类纯位移只能靠 IntersectionObserver 或
+         * rAF 轮询兜底，但对一个 fail-open 插件而言过重，故刻意不引入。
+         * scroll（capture）与 window resize 监听仍覆盖绝大多数实际场景。 */
         let observer = null;
         if (typeof ResizeObserver === 'function') {
           observer = new ResizeObserver(() => align());
@@ -818,6 +824,13 @@ window.__ModuleLoader__.load({
         : (typeof window === 'undefined' ? Infinity : Math.max(120, window.innerHeight - 52));
       const cappedHeight = Math.min(menuHeight, roomAbove);
 
+      /* 错误提示行：原先用 bottom 锚定，会在「无推理档位」时压住
+       * .cmes-noeffort 文案（那块和滑轨同样占据 top:65 起、line-height 26
+       * 的带状区域，而 status 落在 bottom:6 正好与其重叠）。改为 top 锚定，
+       * 落在顶部 ⚡/重置 按钮之间的空档（y 8..50 的 modelLink 那一行），
+       * 那里无论有无档位、有无 team 行都恒为空，不会再与任何内容打架。 */
+      const statusTop = 8;
+
       const classes = [
         `${P}-popover`,
         !open ? 'closed' : '',
@@ -947,7 +960,7 @@ window.__ModuleLoader__.load({
           'aria-label': t('model'), title: modelName
         },
           h('span', { className: `${P}-heading` }, currentLabel || t('choose'), icon('chevron', `${P}-iconSmall`)),
-          h('span', { className: `${P}-modelName` }, modelName)),
+          h('span', { className: `${P}-modelLinkName` }, modelName)),
 
         h('div', { className: `${P}-warning` }, h('span', null, t('warning'))),
 
@@ -1040,13 +1053,22 @@ window.__ModuleLoader__.load({
                   type: 'button',
                   className: `${P}-teamInfo`,
                   ref: teamInfoBtnRef,
-                  'aria-label': t('teamDesc'),
+                  /* 可访问名只用简短的「Agent Teams」；整句说明交给
+                   * aria-describedby 指向的提示卡，避免把长句塞进 label。 */
+                  'aria-label': t('team'),
                   'aria-describedby': `${P}-team-tip`,
+                  'aria-expanded': teamTipOn,
                   onPointerEnter: () => setTeamTipOn(true),
                   onPointerLeave: () => setTeamTipOn(false),
                   onFocus: () => setTeamTipOn(true),
                   onBlur: () => setTeamTipOn(false),
-                  onClick: event => { event.preventDefault(); event.stopPropagation(); }
+                  /* 点击不再是无操作的死点击：切一把提示卡，给鼠标用户与
+                   * 键盘用户一致的反馈；同时阻止冒泡，避免关掉整个弹层。 */
+                  onClick: event => {
+                    event.preventDefault();
+                    event.stopPropagation();
+                    setTeamTipOn(value => !value);
+                  }
                 }, icon('info', `${P}-teamInfoIcon`))),
               h('button', {
                 type: 'button', role: 'switch',
@@ -1100,7 +1122,7 @@ window.__ModuleLoader__.load({
           modelsView,
           effortView,
           busy ? h('div', { className: `${P}-sr`, role: 'status' }, t('busy')) : null,
-          status ? h('div', { className: `${P}-status`, role: 'alert', style: { position: 'absolute', left: 12, right: 12, bottom: team.supported ? 44 : 6, color: 'var(--dsw-alias-state-error-primary)' } },
+          status ? h('div', { className: `${P}-status`, role: 'alert', style: { position: 'absolute', left: 12, right: 12, top: statusTop, color: 'var(--dsw-alias-state-error-primary)' } },
             h('span', null, status)) : null),
         h('span', {
           role: 'tooltip', id: `${P}-reset-tip`,
