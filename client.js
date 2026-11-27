@@ -198,6 +198,28 @@ window.__ModuleLoader__.load({
       const handlersRef = useRef({ onOutside, onEscape });
       useLayoutEffect(() => { handlersRef.current = { onOutside, onEscape }; });
 
+      /* 把触发按钮对齐到弹层：按包含块换算 left/bottom，并回写高度余量。
+       * 只读 ref 与 window，因此是引用稳定的——既能被下面的 layout effect
+       * 绑定到事件上，也能被 `primeRoom` 在打开前直接调用，把首帧的
+       * left/bottom 一并预置（否则首帧会用 CSS 里的回退坐标画一帧再跳正）。 */
+      const align = React.useCallback(() => {
+        const trigger = triggerRef.current?.getBoundingClientRect();
+        const popup = popupRef.current;
+        if (!trigger || !popup || !rootRef.current) return;
+        const width = Math.min(272, window.innerWidth - 24);
+        const left = Math.max(12, Math.min((trigger.left + trigger.right - width) / 2, window.innerWidth - width - 12));
+        /* 弹出面板是 `position: fixed`，因此浏览器按包含块而非窗口解读
+         * 这些数值：用测量到的包含块重新换算，视口时原点就是 0,0。 */
+        const box = containingBoxOf(probeRef.current);
+        rootRef.current.style.setProperty(`--${P}-left`, `${left - box.left}px`);
+        rootRef.current.style.setProperty(`--${P}-bottom`, `${Math.max(12, box.bottom - trigger.top + 8)}px`);
+        /* 触发按钮上方的空间：驱动高度钳制，同时写回 state，让 render
+         * 不必自己读布局。 */
+        const roomAbove = Math.max(120, trigger.top - 20);
+        rootRef.current.style.setProperty(`--${P}-room`, `${roomAbove}px`);
+        setRoom(prev => (prev === roomAbove ? prev : roomAbove));
+      }, [rootRef, popupRef, probeRef, triggerRef]);
+
       useLayoutEffect(() => {
         if (!open) return;
         let frame = 0;
@@ -207,23 +229,6 @@ window.__ModuleLoader__.load({
         function escape(event) {
           if (event.key !== 'Escape') return;
           handlersRef.current.onEscape(event);
-        }
-        function align() {
-          const trigger = triggerRef.current?.getBoundingClientRect();
-          const popup = popupRef.current;
-          if (!trigger || !popup || !rootRef.current) return;
-          const width = Math.min(272, window.innerWidth - 24);
-          const left = Math.max(12, Math.min((trigger.left + trigger.right - width) / 2, window.innerWidth - width - 12));
-          /* 弹出面板是 `position: fixed`，因此浏览器按包含块而非窗口解读
-           * 这些数值：用测量到的包含块重新换算，视口时原点就是 0,0。 */
-          const box = containingBoxOf(probeRef.current);
-          rootRef.current.style.setProperty(`--${P}-left`, `${left - box.left}px`);
-          rootRef.current.style.setProperty(`--${P}-bottom`, `${Math.max(12, box.bottom - trigger.top + 8)}px`);
-          /* 触发按钮上方的空间：驱动高度钳制，同时写回 state，让 render
-           * 不必自己读布局。 */
-          const roomAbove = Math.max(120, trigger.top - 20);
-          rootRef.current.style.setProperty(`--${P}-room`, `${roomAbove}px`);
-          setRoom(prev => (prev === roomAbove ? prev : roomAbove));
         }
         function resized() {
           cancelAnimationFrame(frame);
@@ -235,20 +240,36 @@ window.__ModuleLoader__.load({
         document.addEventListener('keydown', escape, true);
         window.addEventListener('resize', resized);
         document.addEventListener('scroll', align, true);
+        /* 输入区是多行的：换行 / 贴图 / 切会话会让触发按钮在**既不产生 window
+         * resize、也未必冒泡出 scroll 事件**的情况下移动，而弹层的 bottom 是
+         * 打开那一刻按 trigger.top 算死的——按钮一动弹层不跟，于是相对按钮
+         * 上浮或下沉。用一个观察器盯住触发按钮的定位祖先（`offsetParent`，
+         * 正是那条 overflow:auto/hidden 的输入区链）与根节点：它们的盒子
+         * 尺寸一变（输入区长高、滚动条出现/消失、外框平移）就重跑 `align`，
+         * 把弹层重新锚定到当前按钮位置。观察器回调在绘制前触发，因此漂移
+         * 不会先画出来再纠正。 */
+        let observer = null;
+        if (typeof ResizeObserver === 'function') {
+          observer = new ResizeObserver(() => align());
+          const anchor = triggerRef.current?.offsetParent;
+          if (anchor) observer.observe(anchor);
+          if (rootRef.current) observer.observe(rootRef.current);
+        }
         align();
         return () => {
           document.removeEventListener('pointerdown', outside);
           document.removeEventListener('keydown', escape, true);
           window.removeEventListener('resize', resized);
           document.removeEventListener('scroll', align, true);
+          if (observer) observer.disconnect();
           cancelAnimationFrame(frame);
         };
-      }, [open, rootRef, popupRef, probeRef, triggerRef]);
+      }, [open, align, rootRef, popupRef, probeRef, triggerRef]);
 
-      /* 打开前先量一次，首帧就有正确高度，不会先回退到视口再跳变。 */
+      /* 打开前先量一次：首帧就有正确的高度 **和位置**，不会先回退到 CSS 里的
+       * 回退坐标（left:12 / bottom:40）再跳变。 */
       function primeRoom() {
-        const rect = triggerRef.current?.getBoundingClientRect();
-        if (rect) setRoom(Math.max(120, rect.top - 20));
+        align();
       }
       return { room, primeRoom };
     }

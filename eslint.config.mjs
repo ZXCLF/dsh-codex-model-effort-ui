@@ -8,6 +8,7 @@ const browserGlobals = {
   document: 'readonly',
   localStorage: 'readonly',
   MutationObserver: 'readonly',
+  ResizeObserver: 'readonly',
   console: 'readonly',
   setTimeout: 'readonly',
   clearTimeout: 'readonly',
