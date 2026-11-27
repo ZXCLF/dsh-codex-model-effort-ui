@@ -257,6 +257,9 @@ window.__ModuleLoader__.load({
 .${P}-model.sel .${P}-ck{opacity:1}
 .${P}-empty{color:var(--dsw-alias-label-tertiary,#9aa0ab);font-size:13px;padding:14px 10px;text-align:center}
 .${P}-failure{border-radius:8px;background:var(--dsw-alias-interactive-bg-hover-danger,rgba(229,72,77,.12));color:var(--dsw-alias-state-error-primary,#e5484d);font-size:12px;line-height:1.6;padding:4px 8px;margin:0 2px 3px;word-break:break-word}
+/* 错误提示行只做展示：它覆盖在 modelLink（强度面板）/ 返回+搜索（模型页）
+ * 之上，若不关掉命中测试，会在出错时吞掉这些控件的点击。 */
+.${P}-status{position:absolute;pointer-events:none}
 .${P}-sr{position:absolute;width:1px;height:1px;padding:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 
 /* ---------- 深色主题 ----------

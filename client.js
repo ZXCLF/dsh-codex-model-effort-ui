@@ -1057,18 +1057,15 @@ window.__ModuleLoader__.load({
                    * aria-describedby 指向的提示卡，避免把长句塞进 label。 */
                   'aria-label': t('team'),
                   'aria-describedby': `${P}-team-tip`,
-                  'aria-expanded': teamTipOn,
                   onPointerEnter: () => setTeamTipOn(true),
                   onPointerLeave: () => setTeamTipOn(false),
                   onFocus: () => setTeamTipOn(true),
                   onBlur: () => setTeamTipOn(false),
-                  /* 点击不再是无操作的死点击：切一把提示卡，给鼠标用户与
-                   * 键盘用户一致的反馈；同时阻止冒泡，避免关掉整个弹层。 */
-                  onClick: event => {
-                    event.preventDefault();
-                    event.stopPropagation();
-                    setTeamTipOn(value => !value);
-                  }
+                  /* 提示卡的显隐完全交给 hover / focus：这里若再切一刀，
+                   * 点击会把 hover 刚点亮的提示卡反过来关掉（指针还悬在上面，
+                   * 不会重新触发 enter），表现为提示卡在光标下凭空消失。
+                   * 点击只拦住冒泡，避免把整个弹层关掉。 */
+                  onClick: event => { event.preventDefault(); event.stopPropagation(); }
                 }, icon('info', `${P}-teamInfoIcon`))),
               h('button', {
                 type: 'button', role: 'switch',
