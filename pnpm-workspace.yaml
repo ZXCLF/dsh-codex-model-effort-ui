@@ -1,0 +1,6 @@
+# 单包项目，此文件只承载 pnpm 配置。
+# autoInstallPeers=false：@deepseek-ai/dsh 由宿主提供，开发期不安装这个 peer。
+autoInstallPeers: false
+strictPeerDependencies: false
+# 把 pnpm store 留在工作区，避免污染用户级缓存目录。
+storeDir: .pnpm-store

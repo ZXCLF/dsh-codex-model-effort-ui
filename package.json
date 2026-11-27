@@ -1,0 +1,78 @@
+{
+  "name": "dsh-codex-model-effort-ui",
+  "version": "1.1.5",
+  "description": "把 Codex 桌面版的模型选择列表与推理强度滑块 1:1 复刻进 DeepSeek Harness：同一个弹层里切换模型与推理强度。",
+  "author": "zxclf",
+  "license": "MIT",
+  "type": "module",
+  "icon": "./icon.svg",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/zxclf/dsh-codex-model-effort-ui.git"
+  },
+  "homepage": "https://github.com/zxclf/dsh-codex-model-effort-ui#readme",
+  "bugs": {
+    "url": "https://github.com/zxclf/dsh-codex-model-effort-ui/issues"
+  },
+  "keywords": [
+    "dsh",
+    "deepseek-harness",
+    "plugin",
+    "codex",
+    "reasoning-effort",
+    "model-selector"
+  ],
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "index.js",
+    "client.js",
+    "client.effort.js",
+    "client.styles.js",
+    "cordis.patch.yml",
+    "icon.svg",
+    "README.md",
+    "LICENSE"
+  ],
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.npmjs.org/"
+  },
+  "peerDependencies": {
+    "@deepseek-ai/dsh": ">=0.2.0-rc.2 <0.3.0"
+  },
+  "peerDependenciesMeta": {
+    "@deepseek-ai/dsh": {
+      "optional": true
+    }
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "immediately": true,
+      "inject": [
+        "@deepseek-ai/dsh-client-ui-conversation",
+        "@deepseek-ai/dsh-client-ui-model-selection",
+        "@deepseek-ai/dsh-client-locale"
+      ]
+    }
+  },
+  "scripts": {
+    "lint": "eslint .",
+    "test": "node --test test/",
+    "check": "pnpm run lint && pnpm test",
+    "prepublishOnly": "pnpm check"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.0",
+    "eslint": "^10.0.0",
+    "eslint-plugin-react-hooks": "^7.0.0"
+  },
+  "packageManager": "pnpm@11.24.0"
+}
