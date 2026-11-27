@@ -28,10 +28,10 @@ window.__ModuleLoader__.load({
       usage: '用量更多', visual: '(仅视觉效果)', reset: '重置为默认',
       warning: '更快消耗使用额度', model: '切换模型', back: '返回',
       loading: '正在加载模型', empty: '没有可用模型',
-      unsupported: '此模型未提供推理强度', retry: '重试',
+      unsupported: '此模型未提供推理强度',
       busy: '正在切换', failed: '切换失败',
       unavailable: '此会话不能切换模型',
-      search: '搜索模型', noMatch: '没有匹配的模型', clear: '清除搜索',
+      search: '搜索模型', noMatch: '没有匹配的模型',
       team: '多团队协作',
       teamDesc: '开启后由多个子代理协同完成当前会话的工作，可在任务面板查看进度',
       teamFailed: '协作开关切换失败',
@@ -48,10 +48,10 @@ window.__ModuleLoader__.load({
       usage: 'Uses more quota', visual: '(Visual only)', reset: 'Reset to default',
       warning: 'Consumes usage quota faster', model: 'Switch model', back: 'Back',
       loading: 'Loading models', empty: 'No available models',
-      unsupported: 'This model provides no reasoning effort levels', retry: 'Retry',
+      unsupported: 'This model provides no reasoning effort levels',
       busy: 'Switching', failed: 'Selection failed',
       unavailable: 'Model selection unavailable',
-      search: 'Search models', noMatch: 'No matching models', clear: 'Clear search',
+      search: 'Search models', noMatch: 'No matching models',
       team: 'Agent Teams',
       teamDesc: 'Let subagents work on this session together; progress appears in the task panel',
       teamFailed: 'Could not switch Agent Teams',
@@ -96,7 +96,6 @@ window.__ModuleLoader__.load({
       check: 'm20 6-11 11-5-5',
       reset: 'M3 11a9 9 0 1 1 2.6 7M3 4v7h7',
       info: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18ZM12 11v5M12 7.4v.01',
-      close: 'M6 6l12 12M18 6L6 18',
       search: 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14ZM20 20l-4-4',
       model: 'M12 3 3 8l9 5 9-5-9-5ZM3 12l9 5 9-5M3 16l9 5 9-5',
       bolt: 'M14.4 2Q16 .2 15.8 2.5L15.1 8.5H20.5Q22 8.5 21 9.8L10.7 21.7Q9 23.4 9.2 21.2L10 14.2H4.2Q2.6 14.2 3.6 12.9L14.4 2Z'
@@ -107,6 +106,27 @@ window.__ModuleLoader__.load({
         fill: 'none', stroke: 'currentColor', strokeWidth: 1.7,
         strokeLinecap: 'round', strokeLinejoin: 'round'
       }, h('path', { d: ICON[name] || ICON.chevron }));
+    }
+
+    /* 焦点陷阱：弹层是 role="dialog"，Tab 不该走出它落到背景页上。
+     * 在弹层打开期间拦下 Tab，在「首个 / 末个」可聚焦元素处掉头循环，
+     * 把焦点始终圈在弹层内。只处理 Tab，其余按键（方向键 / Enter /
+     * Escape）原样放行，不与滑轨、搜索框、模型列表的键盘逻辑抢事件。
+     * 宿主若注入了自己的陷阱，这里只是冗余兜底；未注入时补齐缺口。 */
+    const FOCUSABLE = 'a[href],button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])';
+    function trapFocus(section, event) {
+      if (event.key !== 'Tab') return;
+      const nodes = Array.from(section.querySelectorAll(FOCUSABLE))
+        .filter(el => !el.closest(`.${P}-pane.hidden`) && (el.offsetWidth > 0 || el.offsetHeight > 0));
+      if (!nodes.length) return;
+      const first = nodes[0];
+      const last = nodes[nodes.length - 1];
+      const active = section.ownerDocument.activeElement;
+      if (event.shiftKey) {
+        if (active === first || !section.contains(active)) { event.preventDefault(); last.focus({ preventScroll: true }); }
+      } else if (active === last || !section.contains(active)) {
+        event.preventDefault(); first.focus({ preventScroll: true });
+      }
     }
 
     /* ------------------------------------------------------------------ *
@@ -511,7 +531,6 @@ window.__ModuleLoader__.load({
       );
 
       const [open, setOpen] = useState(false);
-      const [present, setPresent] = useState(false);
       const [pane, setPane] = useState('effort');
       const [preview, setPreview] = useState(null);
       const [message, setMessage] = useState(false);
@@ -589,20 +608,16 @@ window.__ModuleLoader__.load({
       const sparkles = useMemo(() => U.buildSparkles(22), [U]);
       const bloomMotes = useMemo(() => U.buildBloom(U.BLOOM_COUNT), [U]);
 
-      /* `latest` 供 Escape 处理器读取“最近一次提交”的面板状态。只在 layout
-       * effect 里同步：render 期间写 ref 会破坏渲染的纯粹性。 */
+      /* `latest` 供 Escape 处理器读取「最近一次提交」的面板状态。只在 layout
+       * effect 里同步：render 期间写 ref 会破坏渲染的纯粹性。刻意不放
+       * open——Escape 监听器只在弹层打开期间绑定，这里只保留 Escape 退层
+       * 真正需要的 pane/view 等即时状态，避免读到关闭动画窗口内的过期值。 */
       useLayoutEffect(() => {
-        latest.current = { open: present, fast, peak, pane, efforts, index, savedEffort, view };
+        latest.current = { fast, peak, pane, efforts, index, savedEffort, view };
       });
 
       /* ---------- 副作用 ---------- */
       useEffect(() => { if (available) load(); }, [available, load]);
-
-      useLayoutEffect(() => {
-        if (open) { setPresent(true); return; }
-        const timer = setTimeout(() => setPresent(false), 180);
-        return () => clearTimeout(timer);
-      }, [open]);
 
       useEffect(() => {
         mountedRef.current = true;
@@ -630,9 +645,16 @@ window.__ModuleLoader__.load({
         if (arrived) setBloom(n => n + 1);
       }, [index, open, efforts.length]);
 
+      /* 统一清掉峰值提示的定时器：既 cancel 掉还没触发的，也把数组清空，
+       * 避免失效 id 无谓地累积（clearTimeout 对旧 id 是 no-op，但不整洁）。 */
+      function clearTimers() {
+        timersRef.current.forEach(clearTimeout);
+        timersRef.current = [];
+      }
+
       /* 进入峰值时的特效：先显示警告，随后落定 */
       function enterPeak() {
-        timersRef.current.forEach(clearTimeout);
+        clearTimers();
         setMessage(true);
         timersRef.current = [setTimeout(() => { if (mountedRef.current) setMessage(false); }, 1800)];
       }
@@ -1110,7 +1132,8 @@ window.__ModuleLoader__.load({
         h('section', {
           className: classes, ref: popupRef, role: 'dialog',
           'aria-label': pane === 'models' ? t('model') : t('effort'),
-          'aria-hidden': !open, inert: !open ? '' : undefined,
+          'aria-hidden': open ? undefined : 'true', inert: !open ? '' : undefined,
+          onKeyDown: open ? event => trapFocus(popupRef.current, event) : undefined,
           style: {
             [`--${P}-height`]: `${pane === 'models' ? cappedHeight : (team.supported ? M.teamPaneH : M.effortPaneH)}px`,
             [`--${P}-ink`]: U.inkFor(displayed, dark)
