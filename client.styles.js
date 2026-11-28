@@ -45,8 +45,10 @@ window.__ModuleLoader__.load({
 .${P}-trigger:hover:not(:disabled){background:var(--dsw-alias-interactive-bg-hover)}
 .${P}-trigger:disabled{cursor:default;opacity:.55}
 .${P}-trigger:focus-visible{outline:2px solid var(--dsw-focus-ring-color,var(--dsw-alias-state-business-primary));outline-offset:2px}
-.${P}-bolt{width:14px;height:16px;flex:none;color:var(--dsw-alias-label-primary);fill:none;stroke:currentColor;stroke-width:1.5;stroke-linejoin:round}
-.${P}-trigger.fast .${P}-bolt{fill:currentColor;stroke-width:.7}
+/* ⚡ 图标常驻占位（client.js 里不再条件挂载）：Fast 关闭时透明但仍占 14px 槽位，
+   开启时填充显色。胶囊宽度因此恒定，开关 Fast 不再让面板横移。 */
+.${P}-bolt{width:14px;height:16px;flex:none;color:var(--dsw-alias-label-primary);fill:none;stroke:transparent;stroke-width:1.5;stroke-linejoin:round}
+.${P}-trigger.fast .${P}-bolt{fill:currentColor;stroke:currentColor;stroke-width:.7}
 .${P}-iconSmall{width:14px;height:14px;flex:none}
 /* 标题是唯一允许收缩的部分：模型名以省略号截断，而强度等级保留其
    （两个）字符。它们过去共用一个会截断的盒子，于是模型名很长时——以及

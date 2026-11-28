@@ -1172,7 +1172,11 @@ window.__ModuleLoader__.load({
             }
           }
         },
-          fast ? h('svg', { className: `${P}-bolt`, viewBox: '0 0 24 24', 'aria-hidden': true }, h('path', { d: ICON.bolt })) : null,
+          /* ⚡ 图标常驻渲染（不再 `fast ? … : null` 条件挂载），仅用 CSS 切换
+           * 填充/透明。原因：⚡ 有 14px 宽，若仅在 Fast 开启时挂载，胶囊会随之
+           * 变宽 ~15px，中心偏移，align() 让面板横移——与档位标签是同一类位移。
+           * 常驻占位后胶囊宽度恒定，面板不再因开关 Fast 而移动。 */
+          h('svg', { className: `${P}-bolt`, viewBox: '0 0 24 24', 'aria-hidden': true }, h('path', { d: ICON.bolt })),
           h('span', { className: `${P}-compact` }, icon('model')),
           h('span', { className: `${P}-caption` },
             modelName),
