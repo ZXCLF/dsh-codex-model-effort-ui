@@ -12,6 +12,7 @@ window.__ModuleLoader__.load({
   id: 'dsh-codex-model-effort-ui',
   factory(require) {
     const React = require('react');
+    const { createPortal } = require('react-dom');
     const h = React.createElement;
     const { useState, useEffect, useLayoutEffect, useRef, useSyncExternalStore, useMemo, lazy, Suspense } = React;
 
@@ -169,38 +170,24 @@ window.__ModuleLoader__.load({
      * 可复用的定位 / 状态 Hook
      * ================================================================== */
 
-    /* 固定定位层所在的包含块，以视口坐标表示，由探针元素测量得到
-     * （见 `probeRef`）：其左上角是包含块的 padding 原点，其底边是包含块
-     * 的底部。探针尚未挂载时，包含块就是视口。 */
-    function containingBoxOf(probe) {
-      if (probe) {
-        const box = probe.getBoundingClientRect();
-        return { left: box.left, top: box.top, bottom: box.bottom };
-      }
-      return {
-        left: 0,
-        top: 0,
-        bottom: typeof window === 'undefined' ? 0 : window.innerHeight
-      };
-    }
-
-    function positionAbove(anchor, tip, box, fallbackW, fallbackH) {
+    /* 弹层与 tooltip 都通过 createPortal 渲染到 document.body（见 render 处
+     * 的说明），因此它们的 position:fixed 恒相对视口解析——不必再测量包含块，
+     * 直接写视口坐标即可。 */
+    function positionAbove(anchor, tip, fallbackW, fallbackH) {
       if (!anchor || !tip) return;
       const r = anchor.getBoundingClientRect();
       const tw = tip.offsetWidth || fallbackW;
       const th = tip.offsetHeight || fallbackH;
       const left = Math.max(8, Math.min(r.left + r.width / 2 - tw / 2, window.innerWidth - tw - 8));
       const top = Math.max(8, r.top - th - 7);
-      tip.style.left = `${left - box.left}px`;
-      tip.style.top = `${top - box.top}px`;
+      tip.style.left = `${left}px`;
+      tip.style.top = `${top}px`;
     }
 
-    function useAnchoredTip(shown, anchorRef, tipRef, probeRef, fallbackW, fallbackH) {
+    function useAnchoredTip(shown, anchorRef, tipRef, fallbackW, fallbackH) {
       useLayoutEffect(() => {
         if (!shown) return;
-        const place = () => positionAbove(
-          anchorRef.current, tipRef.current, containingBoxOf(probeRef.current), fallbackW, fallbackH
-        );
+        const place = () => positionAbove(anchorRef.current, tipRef.current, fallbackW, fallbackH);
         place();
         window.addEventListener('resize', place);
         document.addEventListener('scroll', place, true);
@@ -208,43 +195,48 @@ window.__ModuleLoader__.load({
           window.removeEventListener('resize', place);
           document.removeEventListener('scroll', place, true);
         };
-      }, [shown, anchorRef, tipRef, probeRef, fallbackW, fallbackH]);
+      }, [shown, anchorRef, tipRef, fallbackW, fallbackH]);
     }
 
     /* 弹出面板的定位、高度余量与外部关闭 / Escape。
      * 回调经 ref 读取，监听器只随 open 重绑一次，避免闭包过期。 */
-    function usePopoverLayout({ open, rootRef, popupRef, probeRef, triggerRef, onOutside, onEscape }) {
+    function usePopoverLayout({ open, rootRef, popupRef, triggerRef, onOutside, onEscape }) {
       const [room, setRoom] = useState(0);
       const handlersRef = useRef({ onOutside, onEscape });
       useLayoutEffect(() => { handlersRef.current = { onOutside, onEscape }; });
 
-      /* 把触发按钮对齐到弹层：按包含块换算 left/bottom，并回写高度余量。
+      /* 把触发按钮对齐到弹层：直接写视口 top/left，并回写高度余量。
        * 只读 ref 与 window，因此是引用稳定的——既能被下面的 layout effect
        * 绑定到事件上，也能被 `primeRoom` 在打开前直接调用，把首帧的
-       * left/bottom 一并预置（否则首帧会用 CSS 里的回退坐标画一帧再跳正）。 */
+       * top/left 一并预置（否则首帧会用 CSS 里的回退坐标画一帧再跳正）。 */
       const align = React.useCallback(() => {
         const trigger = triggerRef.current?.getBoundingClientRect();
         const popup = popupRef.current;
-        if (!trigger || !popup || !rootRef.current) return;
+        if (!trigger || !popup || !popup.isConnected) return;
         const width = Math.min(272, window.innerWidth - 24);
         const left = Math.max(12, Math.min((trigger.left + trigger.right - width) / 2, window.innerWidth - width - 12));
-        /* 弹出面板是 `position: fixed`，因此浏览器按包含块而非窗口解读
-         * 这些数值：用测量到的包含块重新换算，视口时原点就是 0,0。 */
-        const box = containingBoxOf(probeRef.current);
-        rootRef.current.style.setProperty(`--${P}-left`, `${left - box.left}px`);
-        rootRef.current.style.setProperty(`--${P}-bottom`, `${Math.max(12, box.bottom - trigger.top + 8)}px`);
+        /* 弹出面板 portal 到 body，position:fixed 恒相对视口，所以直接用
+         * 视口坐标：面板底边停在触发按钮上方 8px。 */
+        popup.style.setProperty(`--${P}-left`, `${left}px`);
+        popup.style.setProperty(`--${P}-top`, `${Math.max(12, trigger.top - popup.offsetHeight - 8)}px`);
         /* 触发按钮上方的空间：驱动高度钳制，同时写回 state，让 render
          * 不必自己读布局。 */
         const roomAbove = Math.max(120, trigger.top - 20);
-        rootRef.current.style.setProperty(`--${P}-room`, `${roomAbove}px`);
+        popup.style.setProperty(`--${P}-room`, `${roomAbove}px`);
         setRoom(prev => (prev === roomAbove ? prev : roomAbove));
-      }, [rootRef, popupRef, probeRef, triggerRef]);
+      }, [popupRef, triggerRef]);
 
       useLayoutEffect(() => {
         if (!open) return;
         let frame = 0;
         function outside(event) {
-          if (!rootRef.current?.contains(event.target)) handlersRef.current.onOutside(event);
+          /* 弹出面板 portal 到 body，已不在 `.cmes-root` 之内：外部点击判定
+           * 必须把面板与触发按钮一并视为「内部」，否则点面板自身会把它关掉。 */
+          const target = event.target;
+          if (rootRef.current?.contains(target)) return;
+          if (popupRef.current?.contains(target)) return;
+          if (target instanceof Node && triggerRef.current?.contains(target)) return;
+          handlersRef.current.onOutside(event);
         }
         function escape(event) {
           if (event.key !== 'Escape') return;
@@ -261,13 +253,13 @@ window.__ModuleLoader__.load({
         window.addEventListener('resize', resized);
         document.addEventListener('scroll', align, true);
         /* 输入区是多行的：换行 / 贴图 / 切会话会让触发按钮在**既不产生 window
-         * resize、也未必冒泡出 scroll 事件**的情况下移动，而弹层的 bottom 是
+         * resize、也未必冒泡出 scroll 事件**的情况下移动，而弹层的 top 是
          * 打开那一刻按 trigger.top 算死的——按钮一动弹层不跟，于是相对按钮
          * 上浮或下沉。用一个观察器盯住触发按钮的定位祖先（`offsetParent`，
-         * 正是那条 overflow:auto/hidden 的输入区链）与根节点：它们的盒子
-         * 尺寸一变（输入区长高、滚动条出现/消失、外框平移）就重跑 `align`，
-         * 把弹层重新锚定到当前按钮位置。观察器回调在绘制前触发，因此漂移
-         * 不会先画出来再纠正。
+         * 正是那条 overflow:auto/hidden 的输入区链）与触发按钮本身：它们的
+         * 盒子尺寸一变（输入区长高、滚动条出现/消失、外框平移）就重跑
+         * `align`，把弹层重新锚定到当前按钮位置。观察器回调在绘制前触发，
+         * 因此漂移不会先画出来再纠正。
          *
          * 已知残留缺口：ResizeObserver 只对「盒子尺寸变化」敏感。若按钮因
          * 某祖先的 CSS transform / 主动画被整体平移，而所有被观察盒子尺寸
@@ -279,7 +271,12 @@ window.__ModuleLoader__.load({
           observer = new ResizeObserver(() => align());
           const anchor = triggerRef.current?.offsetParent;
           if (anchor) observer.observe(anchor);
-          if (rootRef.current) observer.observe(rootRef.current);
+          if (triggerRef.current) observer.observe(triggerRef.current);
+          /* 弹层自身也要观察：面板高度带 `.2s` 过渡，切换 pane（强度 <-> 模型列表）
+           * 时高度会动画变化，而 top 是按当时的 offsetHeight 算死的。只盯触发按钮
+           * 的话，高度一长弹层底边就往下压过触发按钮（实测 gap 变 -32px）。观察
+           * 弹层后，动画每一帧高度一变就重算 top，底边始终钉在按钮上方 8px。 */
+          if (popupRef.current) observer.observe(popupRef.current);
         }
         align();
         return () => {
@@ -290,10 +287,10 @@ window.__ModuleLoader__.load({
           if (observer) observer.disconnect();
           cancelAnimationFrame(frame);
         };
-      }, [open, align, rootRef, popupRef, probeRef, triggerRef]);
+      }, [open, align, rootRef, popupRef, triggerRef]);
 
       /* 打开前先量一次：首帧就有正确的高度 **和位置**，不会先回退到 CSS 里的
-       * 回退坐标（left:12 / bottom:40）再跳变。 */
+       * 回退坐标（left:12 / top:auto）再跳变。 */
       function primeRoom() {
         align();
       }
@@ -548,7 +545,6 @@ window.__ModuleLoader__.load({
       const [subProvider, setSubProvider] = useState(null);
       const rootRef = useRef(null);
       const popupRef = useRef(null);
-      const probeRef = useRef(null);
       const railRef = useRef(null);
       const triggerRef = useRef(null);
       const searchRef = useRef(null);
@@ -586,7 +582,7 @@ window.__ModuleLoader__.load({
       const team = useTeamToggle({ teamMode, setTeamMode, available, t, onError: setError, mountedRef });
       /* 弹出面板定位 / 高度余量 / 外部关闭 / Escape。 */
       const { room, primeRoom } = usePopoverLayout({
-        open, rootRef, popupRef, probeRef, triggerRef,
+        open, rootRef, popupRef, triggerRef,
         onOutside: handleOutside, onEscape: handleEscape
       });
       /* 提交串行化：结束后清掉预览值。 */
@@ -601,9 +597,9 @@ window.__ModuleLoader__.load({
         onMove: showEffort, onPick: chooseEffort,
         onCancel: cancelPreview, U
       });
-      useAnchoredTip(tipShown, fastBtnRef, tipRef, probeRef, 120, 44);
-      useAnchoredTip(teamTipShown, teamInfoBtnRef, teamTipRef, probeRef, 220, 60);
-      useAnchoredTip(resetTipShown, resetRef, resetTipRef, probeRef, 140, 48);
+      useAnchoredTip(tipShown, fastBtnRef, tipRef, 120, 44);
+      useAnchoredTip(teamTipShown, teamInfoBtnRef, teamTipRef, 220, 60);
+      useAnchoredTip(resetTipShown, resetRef, resetTipRef, 140, 48);
 
       const sparkles = useMemo(() => U.buildSparkles(22), [U]);
       const bloomMotes = useMemo(() => U.buildBloom(U.BLOOM_COUNT), [U]);
@@ -1099,36 +1095,18 @@ window.__ModuleLoader__.load({
               }))
           : null);
 
-      return h('div', { className: `${P}-root`, ref: rootRef },
-        h('style', null, css),
-        h('div', { ref: probeRef, className: `${P}-probe`, 'aria-hidden': true }),
-
-        h('button', {
-          className: `${P}-trigger${U.isPeakId(savedEffort) ? ' peak' : ''}${fast ? ' fast' : ''}`,
-          ref: triggerRef, disabled,
-          'aria-label': `${modelName} ${triggerLabel}`.trim(),
-          'aria-expanded': open, 'aria-haspopup': 'dialog', 'aria-busy': busy,
-          style: { [`--${P}-ink`]: U.inkFor(savedEffort, dark) },
-          onClick: () => {
-            if (open) close();
-            else {
-              /* 打开前先量一次可用高度，首帧就是正确值，不会高度弹跳。 */
-              primeRoom();
-              setPane(model ? 'effort' : 'models');
-              setOpen(true);
-              load();
-            }
-          }
-        },
-          fast ? h('svg', { className: `${P}-bolt`, viewBox: '0 0 24 24', 'aria-hidden': true }, h('path', { d: ICON.bolt })) : null,
-          h('span', { className: `${P}-compact` }, icon('model')),
-          h('span', { className: `${P}-caption` },
-            modelName),
-          triggerLabel
-            ? h('span', { className: `${P}-triggerEffort` }, triggerLabel)
-            : null,
-          icon('down', `${P}-chev`)),
-
+      /* 浮层（弹出面板 + tooltip）portal 到 document.body。
+       * 原因：宿主 DSH 给输入区座位 `.composerSeat` 无条件写了
+       * `will-change: transform`（ConversationRoot.module.css），按规范这使
+       * seat 成为它每个 `position:fixed` 后代的包含块。本插件的弹层 / tooltip
+       * 过去作为 `.cmes-root` 的子节点留在 seat 里，于是 fixed 坐标被按 seat
+       * 盒子而非视口解读——弹层相对触发按钮整体平移（探针 rect 变成座位原点，
+       * Firefox 上实测中心 Δ≈277、间隙≈276），又被 seat 的 `z-index:9` 层叠
+       * 上下文压在 DSH 元素之下而无法操作。portal 到 body 后浮层脱离 seat 的
+       * 包含块与层叠上下文：fixed 重新相对视口解析，z-index 也在根上下文生效，
+       * 同时不干扰 DSH 想从 `will-change` 得到的合成层。DSH 自家浮层
+       * （StatsPills / TurnUsagePanel / ApprovalWarning 等）采用同一做法。 */
+      const overlay = h(React.Fragment, null,
         h('section', {
           className: classes, ref: popupRef, role: 'dialog',
           'aria-label': pane === 'models' ? t('model') : t('effort'),
@@ -1166,6 +1144,38 @@ window.__ModuleLoader__.load({
         },
           h('span', { className: `${P}-tipTitle` }, t('team')),
           h('span', null, t('teamDesc'))));
+
+      return h('div', { className: `${P}-root`, ref: rootRef },
+        h('style', null, css),
+        h('button', {
+          className: `${P}-trigger${U.isPeakId(savedEffort) ? ' peak' : ''}${fast ? ' fast' : ''}`,
+          ref: triggerRef, disabled,
+          'aria-label': `${modelName} ${triggerLabel}`.trim(),
+          'aria-expanded': open, 'aria-haspopup': 'dialog', 'aria-busy': busy,
+          style: { [`--${P}-ink`]: U.inkFor(savedEffort, dark) },
+          onClick: () => {
+            if (open) close();
+            else {
+              /* 打开前先量一次可用高度，首帧就是正确值，不会高度弹跳。 */
+              primeRoom();
+              setPane(model ? 'effort' : 'models');
+              setOpen(true);
+              load();
+            }
+          }
+        },
+          fast ? h('svg', { className: `${P}-bolt`, viewBox: '0 0 24 24', 'aria-hidden': true }, h('path', { d: ICON.bolt })) : null,
+          h('span', { className: `${P}-compact` }, icon('model')),
+          h('span', { className: `${P}-caption` },
+            modelName),
+          triggerLabel
+            ? h('span', { className: `${P}-triggerEffort` }, triggerLabel)
+            : null,
+          icon('down', `${P}-chev`)),
+
+        /* 浮层 portal 到 body：脱离 composerSeat 的 will-change 包含块与
+         * z-index:9 层叠上下文（完整说明见上方 overlay 定义处）。 */
+        createPortal(overlay, document.body));
     }
 
     /* 懒加载样式表分块（client.styles.js）。React.lazy + Suspense 让座位

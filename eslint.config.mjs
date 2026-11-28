@@ -14,7 +14,8 @@ const browserGlobals = {
   clearTimeout: 'readonly',
   requestAnimationFrame: 'readonly',
   cancelAnimationFrame: 'readonly',
-  performance: 'readonly'
+  performance: 'readonly',
+  Node: 'readonly'
 };
 
 export default [

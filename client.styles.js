@@ -29,9 +29,14 @@ window.__ModuleLoader__.load({
     function css(P, M = METRICS) {
       return `
 .${P}-root{position:relative;display:inline-flex;min-width:0;font-family:var(--dsw-font-family);font-size:14px;letter-spacing:0}
-/* 包含块探针：一个固定在块左上角与底边的零宽不可见元素。它的矩形就是
-   该块本身，因此两个覆盖层都能用真实数值定位，而无需猜测祖先。 */
-.${P}-probe{position:fixed;left:0;top:0;bottom:0;width:0;margin:0;padding:0;border:0;visibility:hidden;pointer-events:none;z-index:-1}
+/* 浮层（弹层 + tooltip）已 portal 到 document.body，脱离 .cmes-root，因此
+   那条 .cmes-root * 的 box-sizing / corner-shape 和 .cmes-root button 的
+   按钮重置都不再作用于它们——不补回，面板里每个 button 都会退回浏览器默认
+   样式（灰色底 + 2px outset 黑框 + 13.33px 系统字号），即「元素外有黑框」。
+   这里只放低特异性的重置，各按钮自己的 border:0 / background / font-size
+   规则会照常覆盖。 */
+.${P}-popover,.${P}-popover *,.${P}-tip,.${P}-tip *{box-sizing:border-box;corner-shape:round;font-family:var(--dsw-font-family)}
+.${P}-popover button{font:inherit;cursor:pointer;border:0;color:inherit}
 .${P}-root *{box-sizing:border-box;corner-shape:round}
 .${P}-root button{font:inherit;cursor:pointer;border:0;background:transparent;color:inherit}
 
@@ -52,19 +57,21 @@ window.__ModuleLoader__.load({
 .${P}-chev{width:12px;height:12px;flex:none;color:var(--dsw-alias-label-caption);transition:transform .12s ease}
 .${P}-trigger[aria-expanded=true] .${P}-chev{transform:rotate(180deg)}
 /* ---------- Fast 提示框 ----------
-   此处修复的 BUG：这一层过去是 ⚡ 按钮的子节点——也就是在弹出面板内部——
-   仅凭 position:fixed 无法让它脱身。弹出面板绘制出厂的菜单材质
-   backdrop-filter: var(--dsw-menu-backdrop-filter) = blur(40px) saturate(150%)，
-   而非 none 的 backdrop-filter 会让该元素成为每个固定/绝对定位后代的包含块。
-   于是 positionTip 算出的视口坐标被重新按弹出面板的盒子解读（在真实浏览器中
-   测得：期望 top 479，实际落在 1023 = 弹出面板 top 544 + 479），随后
-   overflow:hidden 把这一层裁掉。悬停确实把 opacity 翻到 1、visibility 翻到
-   visible——但什么都没画出来，这正是「悬停无法显示」症状。
-   修复：把 tooltip 渲染为 .cmes-root 下弹出面板的兄弟节点。那个盒子没有
-   transform / filter / backdrop-filter，因此 position:fixed 重新相对视口解析
-   （探针验证：弹出面板内的固定盒子报告弹出面板原点，根节点内的报告 0,0）。
-   tooltip 因此不再是按钮的后代，旧的 .cmes-fast:hover [role=tooltip] 规则也就
-   永远不会触发；可见性改由 pointer enter/leave + focus/blur 驱动的 .show 类控制。 */
+   历史上的两个坑，都由「固定定位后代被祖先变成包含块」引起：
+   1) 这一层过去是 ⚡ 按钮的子节点——也就是在弹出面板内部。弹出面板绘制出厂
+      的菜单材质 backdrop-filter: var(--dsw-menu-backdrop-filter)
+      = blur(40px) saturate(150%)，而非 none 的 backdrop-filter 会让该元素
+      成为每个固定/绝对定位后代的包含块。于是算出的视口坐标被重新按弹出面板
+      的盒子解读（实测：期望 top 479，实际落在 1023 = 弹出面板 top 544 + 479），
+      随后 overflow:hidden 把这一层裁掉——悬停把 opacity/visibility 都翻过来了，
+      却什么都没画出来。
+   2) 后来把 tooltip 提为弹出面板的兄弟节点，但它仍留在 .cmes-root 里，而宿主
+      DSH 给输入区座位 .composerSeat 无条件写了 will-change: transform，这使
+      seat 成为每个固定定位后代的包含块，坐标整体平移（Firefox 上弹层中心
+      Δ≈277、间隙≈276）。
+   现在的修复：tooltip 与弹出面板一起 portal 到 document.body，彻底脱离上述任何
+   祖先的包含块，position:fixed 恒相对视口解析；tooltip 也不再是按钮的后代，可见
+   性改由 pointer enter/leave + focus/blur 驱动的 .show 类控制。 */
 .${P}-tip{position:fixed;z-index:1400;padding:7px 12px;white-space:nowrap;background:var(--dsw-specific-menu,var(--dsw-alias-bg-layer-2));background:color-mix(in srgb,var(--dsw-specific-menu,var(--dsw-alias-bg-layer-2)) 72%,transparent);backdrop-filter:blur(20px) saturate(180%);-webkit-backdrop-filter:blur(20px) saturate(180%);box-shadow:var(--dsw-elevation-panel);border-radius:10px;font-size:12px;line-height:17px;text-align:center;color:var(--dsw-alias-label-primary);opacity:0;visibility:hidden;pointer-events:none;transform:translateY(2px);transition:opacity .12s ease,transform .12s ease,visibility 0s .12s}
 .${P}-tip.show{opacity:1;visibility:visible;transform:translateY(0);transition:opacity .12s ease,transform .12s ease,visibility 0s}
 /* 参考实现中的 tooltip 是两行卡片：较重的标题压在柔和副标题上。
@@ -79,8 +86,11 @@ window.__ModuleLoader__.load({
 .${P}-resetTip{max-width:min(240px,calc(100vw - 32px));white-space:normal;text-align:left}
 
 /* ---------- 弹出面板 ---------- */
-.${P}-popover{position:fixed;bottom:var(--${P}-bottom,40px);left:var(--${P}-left,12px);width:272px;max-width:calc(100vw - 24px);height:var(--${P}-height,${M.effortPaneH}px);max-height:var(--${P}-room,calc(100vh - 52px));padding:0;background:var(--dsw-specific-menu,var(--dsw-alias-bg-layer-2));border-radius:14px;box-shadow:var(--dsw-elevation-panel);backdrop-filter:var(--dsw-menu-backdrop-filter);z-index:1100;overflow:hidden;transform-origin:bottom left;transition:opacity .18s ease,transform .18s ease,height .2s cubic-bezier(.2,.8,.2,1),visibility 0s}
-.${P}-popover.closed{opacity:0;pointer-events:none;visibility:hidden;transform:translateY(5px) scale(.98);transition-delay:0s,0s,0s,.18s}
+/* 弹出面板 portal 到 body，position:fixed 恒相对视口；定位由 align() 写入的
+   --top / --left 视口坐标驱动（面板底边停在触发按钮上方 8px），CSS 值只是
+   首帧前的回退。 */
+.${P}-popover{position:fixed;top:var(--${P}-top,auto);left:var(--${P}-left,12px);width:272px;max-width:calc(100vw - 24px);height:var(--${P}-height,${M.effortPaneH}px);max-height:var(--${P}-room,calc(100vh - 52px));padding:0;background:var(--dsw-specific-menu,var(--dsw-alias-bg-layer-2));border-radius:14px;box-shadow:var(--dsw-elevation-panel);backdrop-filter:var(--dsw-menu-backdrop-filter);z-index:1100;overflow:hidden;transform-origin:top left;transition:opacity .18s ease,transform .18s ease,height .2s cubic-bezier(.2,.8,.2,1),visibility 0s}
+.${P}-popover.closed{opacity:0;pointer-events:none;visibility:hidden;transform:translateY(-5px) scale(.98);transition-delay:0s,0s,0s,.18s}
 .${P}-popover.peak{--dsw-elevation-stroke-color:rgba(145,78,246,.28)}
 
 /* ---------- 面板分层 ---------- */
@@ -89,14 +99,14 @@ window.__ModuleLoader__.load({
 
 /* ---------- 强度面板 ---------- */
 .${P}-main{height:var(--${P}-main-h,${M.effortPaneH}px)}
-.${P}-tool{position:absolute;top:7px;width:28px;height:28px;display:flex;align-items:center;justify-content:center;padding:0;border-radius:8px;color:var(--dsw-alias-label-caption)}
+.${P}-tool{position:absolute;top:7px;width:28px;height:28px;display:flex;align-items:center;justify-content:center;padding:0;border:0;border-radius:8px;background:transparent;color:var(--dsw-alias-label-caption)}
 .${P}-tool:hover{background:var(--dsw-alias-interactive-bg-hover)}
 .${P}-fast{left:7px}
 .${P}-reset{right:7px}
 .${P}-tool svg{width:16px;height:16px}
 .${P}-fast.active{color:var(--${P}-accent,#3988f6)}
 .${P}-popover.peak .${P}-fast.active{color:var(--${P}-accentPeak,#9b48eb)}
-.${P}-modelLink{position:absolute;left:43px;right:43px;top:8px;height:42px;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:2px 4px;border-radius:5px;transition:opacity .2s ease}
+.${P}-modelLink{position:absolute;left:43px;right:43px;top:8px;height:42px;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:2px 4px;border:0;border-radius:5px;background:transparent;transition:opacity .2s ease}
 .${P}-modelLink:hover{background:var(--dsw-alias-interactive-bg-hover)}
 .${P}-heading{display:flex;gap:3px;justify-content:center;align-items:center;max-width:100%;height:20px;color:var(--${P}-ink,#3989e9);font-size:14px;line-height:20px;white-space:nowrap;transition:color .2s ease}
 .${P}-heading svg{width:10px;height:10px;color:var(--dsw-alias-label-caption)}
@@ -184,14 +194,18 @@ window.__ModuleLoader__.load({
    --dsw-radius-md，以及交互式悬停底色。 */
 .${P}-team{position:absolute;left:8px;right:8px;top:96px;display:flex;align-items:center;justify-content:space-between;gap:16px;min-height:${M.teamRowH}px;padding:0 8px;border-radius:var(--dsw-radius-md);color:var(--dsw-alias-label-primary);font-size:13px;line-height:20px}
 .${P}-teamLabel{display:inline-flex;align-items:center;gap:4px;min-width:0}
-.${P}-teamInfo{display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;flex:none;padding:0;color:var(--dsw-alias-label-caption);cursor:help}
+.${P}-teamInfo{display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;flex:none;padding:0;border:0;border-radius:0;background:transparent;color:var(--dsw-alias-label-caption);cursor:help}
 .${P}-teamInfo svg{width:11px;height:11px}
-.${P}-root .${P}-teamSwitch{position:relative;flex:none;width:32px;height:18px;padding:0;border:0;border-radius:999px;background:var(--dsw-alias-interactive-bg-hover-solid,#cfd1d6);cursor:pointer;transition:background .16s ease}
-.${P}-root .${P}-teamSwitch[aria-checked=true]{background:var(--dsw-alias-state-business-primary,#4d6bfe)}
-.${P}-root .${P}-teamSwitch:disabled{opacity:.45;cursor:default}
-.${P}-root .${P}-teamSwitch:focus-visible{outline:2px solid var(--dsw-focus-ring-color,var(--dsw-alias-state-business-primary));outline-offset:2px}
-.${P}-root .${P}-teamSwitch::after{content:"";position:absolute;top:2px;left:2px;width:14px;height:14px;border-radius:50%;background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.22);transition:transform .16s ease}
-.${P}-root .${P}-teamSwitch[aria-checked=true]::after{transform:translateX(14px)}
+/* 开关随弹出面板 portal 到 body，不再位于 .cmes-root 之内，因此规则不能用
+   .cmes-root 后代选择器（否则整块失效，按钮退回浏览器默认样式：灰色底 +
+   2px outset 黑框 + 直角）。改用单类选择器；并补回过去由 .cmes-root button
+   提供的 font / cursor / border 重置。 */
+.${P}-teamSwitch{position:relative;flex:none;width:32px;height:18px;padding:0;border:0;border-radius:999px;background:var(--dsw-alias-interactive-bg-hover-solid,#cfd1d6);color:inherit;font:inherit;cursor:pointer;box-sizing:border-box;transition:background .16s ease}
+.${P}-teamSwitch[aria-checked=true]{background:var(--dsw-alias-state-business-primary,#4d6bfe)}
+.${P}-teamSwitch:disabled{opacity:.45;cursor:default}
+.${P}-teamSwitch:focus-visible{outline:2px solid var(--dsw-focus-ring-color,var(--dsw-alias-state-business-primary));outline-offset:2px}
+.${P}-teamSwitch::after{content:"";position:absolute;top:2px;left:2px;width:14px;height:14px;border-radius:50%;background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.22);transition:transform .16s ease}
+.${P}-teamSwitch[aria-checked=true]::after{transform:translateX(14px)}
 @media (hover:hover){.${P}-team:hover{background:var(--dsw-alias-interactive-bg-hover)}}
 @media (prefers-reduced-motion:reduce){
   .${P}-sp{animation-duration:calc(var(--dur,3s) * 2.6)}
