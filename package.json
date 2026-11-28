@@ -30,8 +30,10 @@
   "files": [
     "index.js",
     "client.js",
+    "client.hooks.js",
     "client.effort.js",
     "client.styles.js",
+    "client.views.js",
     "cordis.patch.yml",
     "icon.svg",
     "README.md",
