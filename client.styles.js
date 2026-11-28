@@ -72,7 +72,7 @@ window.__ModuleLoader__.load({
    现在的修复：tooltip 与弹出面板一起 portal 到 document.body，彻底脱离上述任何
    祖先的包含块，position:fixed 恒相对视口解析；tooltip 也不再是按钮的后代，可见
    性改由 pointer enter/leave + focus/blur 驱动的 .show 类控制。 */
-.${P}-tip{position:fixed;z-index:1400;padding:7px 12px;white-space:nowrap;background:var(--dsw-specific-menu,var(--dsw-alias-bg-layer-2));background:color-mix(in srgb,var(--dsw-specific-menu,var(--dsw-alias-bg-layer-2)) 72%,transparent);backdrop-filter:blur(20px) saturate(180%);-webkit-backdrop-filter:blur(20px) saturate(180%);box-shadow:var(--dsw-elevation-panel);border-radius:10px;font-size:12px;line-height:17px;text-align:center;color:var(--dsw-alias-label-primary);opacity:0;visibility:hidden;pointer-events:none;transform:translateY(2px);transition:opacity .12s ease,transform .12s ease,visibility 0s .12s}
+.${P}-tip{position:fixed;z-index:1400;padding:7px 12px;white-space:nowrap;font-family:var(--dsw-font-family);background:var(--dsw-specific-menu,var(--dsw-alias-bg-layer-2));background:color-mix(in srgb,var(--dsw-specific-menu,var(--dsw-alias-bg-layer-2)) 72%,transparent);backdrop-filter:blur(20px) saturate(180%);-webkit-backdrop-filter:blur(20px) saturate(180%);box-shadow:var(--dsw-elevation-panel);border-radius:10px;font-size:12px;line-height:17px;text-align:center;color:var(--dsw-alias-label-primary);opacity:0;visibility:hidden;pointer-events:none;transform:translateY(2px);transition:opacity .12s ease,transform .12s ease,visibility 0s .12s}
 .${P}-tip.show{opacity:1;visibility:visible;transform:translateY(0);transition:opacity .12s ease,transform .12s ease,visibility 0s}
 /* 参考实现中的 tooltip 是两行卡片：较重的标题压在柔和副标题上。
    “仅视觉效果”的披露只留给辅助技术，因此卡片保持参考实现的两行形态。 */
@@ -89,7 +89,7 @@ window.__ModuleLoader__.load({
 /* 弹出面板 portal 到 body，position:fixed 恒相对视口；定位由 align() 写入的
    --top / --left 视口坐标驱动（面板底边停在触发按钮上方 8px），CSS 值只是
    首帧前的回退。 */
-.${P}-popover{position:fixed;top:var(--${P}-top,auto);left:var(--${P}-left,12px);width:272px;max-width:calc(100vw - 24px);height:var(--${P}-height,${M.effortPaneH}px);max-height:var(--${P}-room,calc(100vh - 52px));padding:0;background:var(--dsw-specific-menu,var(--dsw-alias-bg-layer-2));border-radius:14px;box-shadow:var(--dsw-elevation-panel);backdrop-filter:var(--dsw-menu-backdrop-filter);z-index:1100;overflow:hidden;transform-origin:top left;transition:opacity .18s ease,transform .18s ease,height .2s cubic-bezier(.2,.8,.2,1),visibility 0s}
+.${P}-popover{position:fixed;top:var(--${P}-top,auto);left:var(--${P}-left,12px);width:272px;max-width:calc(100vw - 24px);height:var(--${P}-height,${M.effortPaneH}px);max-height:var(--${P}-room,calc(100vh - 52px));padding:0;font-family:var(--dsw-font-family);font-size:14px;letter-spacing:0;background:var(--dsw-specific-menu,var(--dsw-alias-bg-layer-2));border-radius:14px;box-shadow:var(--dsw-elevation-panel);backdrop-filter:var(--dsw-menu-backdrop-filter);z-index:1100;overflow:hidden;transform-origin:top left;transition:opacity .18s ease,transform .18s ease,height .2s cubic-bezier(.2,.8,.2,1),visibility 0s}
 .${P}-popover.closed{opacity:0;pointer-events:none;visibility:hidden;transform:translateY(-5px) scale(.98);transition-delay:0s,0s,0s,.18s}
 .${P}-popover.peak{--dsw-elevation-stroke-color:rgba(145,78,246,.28)}
 
