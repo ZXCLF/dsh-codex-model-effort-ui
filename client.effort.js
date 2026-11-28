@@ -147,7 +147,7 @@ window.__ModuleLoader__.load({
     }
 
     function rank(id) {
-      const i = EFFORT_ORDER.indexOf(String(id).toLowerCase());
+      const i = EFFORT_ORDER.indexOf(String(id).toLowerCase().trim());
       return i === -1 ? 50 : i;
     }
     /** 按 Codex 阶梯顺序排序模型声明的强度项。 */
@@ -157,7 +157,7 @@ window.__ModuleLoader__.load({
     /** 强度的本地化标签；无法匹配时回退到模型自身的名称。 */
     function effortLabel(effort, t) {
       if (!effort) return '';
-      const key = EFFORT_KEY[String(effort.id).toLowerCase()];
+      const key = EFFORT_KEY[String(effort.id).toLowerCase().trim()];
       if (key) {
         const translated = t(key);
         // 键缺失时 locale 查找会把键名原样返回

@@ -518,7 +518,12 @@ window.__ModuleLoader__.load({
         };
       }, []);
 
-      return { dragging, hovered, setHovered, pointerDown, pointerMove, finish, cancelDrag, keyDown };
+      /* liveRef 在拖拽期间持有 paintLive 写入的**连续**比例（非档位吸附值）。
+       * React 渲染滑轨 style 时若正在拖拽就读它，使两条 --pos 写入路径
+       * （paintLive 的 DOM 直写 与 React 的 style prop）写出同一个连续值——
+       * 否则越过档位阈值的那一帧 React 会把 --pos 改写回吸附位，圆钮偏离
+       * 指针半个档距再弹回（与「拖动期间无吸附跟随」的设计相矛盾）。 */
+      return { dragging, hovered, setHovered, pointerDown, pointerMove, finish, cancelDrag, keyDown, liveRef };
     }
 
     function SelectorImpl({ directory, load, select, available, locked, t, sessionId, setTeamMode, teamMode, css, M, U }) {
@@ -1015,8 +1020,11 @@ window.__ModuleLoader__.load({
                 /* 绽放粒子是当前档位颜色向白色提亮——对 Ultra 而言正好落在
                  * 测量得到的 #ceb0fa 左右紫色，无需第二张硬编码表 */
                 [`--${P}-mote`]: U.mixHex(U.fillFor(displayed, dark), '#ffffff', dark ? 0.30 : 0.42),
-                /* 一个无量纲比例同时驱动圆钮和填充 */
-                [`--${P}-pos`]: fraction
+                /* 一个无量纲比例同时驱动圆钮和填充。拖拽期间改读 liveRef 里的
+                 * 连续比例，与 paintLive 的 DOM 直写保持同一个值——若这里仍用
+                 * 吸附比例 fraction，越过档位阈值的那一帧 React 会把它写回
+                 * 吸附位，圆钮偏离指针半个档距再弹回。 */
+                [`--${P}-pos`]: rail.dragging ? (rail.liveRef.current ?? fraction) : fraction
               },
               role: 'slider', tabIndex: 0,
               'aria-label': t('effort'),
