@@ -52,7 +52,7 @@ window.__ModuleLoader__.load({
    （两个）字符。它们过去共用一个会截断的盒子，于是模型名很长时——以及
    开启 Fast 后（⚡ 又占约 21px）——强度等级会被省略号挤出去而消失。 */
 .${P}-caption{flex:0 1 auto;display:var(--dsh-composer-model-text-display,inline);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
-.${P}-triggerEffort{flex:none;display:var(--dsh-composer-model-text-display,inline);white-space:nowrap;color:var(--${P}-ink,var(--dsw-alias-label-caption));transition:color .2s ease}
+.${P}-triggerEffort{flex:none;min-width:34px;text-align:center;display:var(--dsh-composer-model-text-display,inline);white-space:nowrap;color:var(--${P}-ink,var(--dsw-alias-label-caption));transition:color .2s ease}
 .${P}-compact{display:var(--dsh-composer-model-icon-display,none)}
 .${P}-chev{width:12px;height:12px;flex:none;color:var(--dsw-alias-label-caption);transition:transform .12s ease}
 .${P}-trigger[aria-expanded=true] .${P}-chev{transform:rotate(180deg)}
