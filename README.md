@@ -16,6 +16,7 @@
   - [推理强度面板](#推理强度面板)
   - [模型面板](#模型面板)
 - [使用](#使用)
+- [实现要点](#实现要点)
 - [兼容性与已知限制](#兼容性与已知限制)
 - [开发](#开发)
 - [文件结构](#文件结构)
@@ -24,7 +25,7 @@
 
 ## 这是什么
 
-DSH 输入框上原本只有一枚很小的模型按钮。本插件用 `priority: -1` **接管**它，点开是一个 Codex 风格的弹层，里面是两块面板：
+DSH 输入框上原本只有一枚很小的模型按钮。本插件用 `priority: -1` **接管** `conversation.input.model` 座位，点开是一个 Codex 风格的弹层，里面是两块面板：
 
 | 面板 | 内容 |
 |---|---|
@@ -42,8 +43,8 @@ dsh plugin --profile web add dsh-codex-model-effort-ui     			# NPM 源
 dsh plugin --profile web add github:zxclf/dsh-codex-model-effort-ui	# GitHub 源
 ```
 
-> **DSH Desktop 需在应用内手动安装** 
->
+> [!NOTE]
+> **DSH Desktop 需在应用内手动安装**，且安装后需**重启 DSH Desktop** 才生效（客户端 bundle 在启动时注入）。
 > 安装后，输入框右侧的模型按钮会变成 Codex 风格的收起态按钮（见 [使用](#使用)）。
 
 ---
@@ -99,11 +100,24 @@ dsh plugin --profile web add github:zxclf/dsh-codex-model-effort-ui	# GitHub 源
 
 ---
 
+## 实现要点
+
+几个值得知道的实现决策（便于二次开发 / 排查）：
+
+- **浮层 portal 到 `document.body`**：宿主给输入区座位 `.composerSeat` 写了 `will-change: transform`，按规范这会让 seat 成为每个 `position: fixed` 后代的包含块，导致弹层整体平移并被 `z-index: 9` 层叠上下文压住。弹层与 tooltip 一并 portal 到 body 后，`fixed` 重新相对视口解析，`z-index` 在根上下文生效。DSH 自家浮层（StatsPills / TurnUsagePanel 等）采用同一做法。
+- **强度领域纯函数独立成块**：阶梯归类、调色板、混色、滑轨指针映射、星尘/绽放生成都在 `client.effort.js`，不依赖 React/DOM，可用 Node 直接单测。
+- **调色板过三道 WCAG 底线**并由测试守护：填充色 vs 未填充滑轨 `≥ 2.5`、圆钮 vs 填充色 `≥ 2.2`、标题墨色 vs 卡片 `≥ 4.5`（深浅两主题分别验证）。
+- **星尘 / 绽放确定性生成**：相位用低差异序列、其余用哈希，不用 `Math.random`，重新渲染不会重新洗牌。
+- **fail-open 约定**：localStorage、懒加载分块、`remote.agentTeams` 注入等全部有保护，失败只损失对应增强功能，绝不影响输入框。
+- **焦点陷阱**：弹层 `role="dialog"`，打开期间拦下 `Tab` 在首/末可聚焦元素处循环，焦点始终圈在弹层内。
+
+---
+
 ## 兼容性与已知限制
 
 | 项 | 说明 |
 |---|---|
-| DSH | 已在 **DSH Desktop 0.2.1-rc.2（Windows）** 实机验证；`0.2.0-rc.2` 仍可用（`renderSlot` 缺失时回退） |
+| DSH | 已在 **DSH Desktop 0.2.1-rc.2（Windows）** 实机验证；`0.2.0-rc.2` 仍可用（依赖 `conversation.input.model` slot 契约，官方若改动该形状则本插件静默退回、不破坏官方界面） |
 | 主题 | 跟随 DSH 主题令牌（`--dsw-*`），令牌缺失时回退到中性灰 + `#4d93f8` 蓝 |
 
 ### 已知限制
@@ -124,12 +138,11 @@ pnpm install     # 安装开发依赖
 pnpm check       # 运行 lint + 测试
 ```
 
-
 | 命令 | 作用 |
 |---|---|
 | `pnpm install` | 首次安装 ESLint 等开发依赖 |
 | `pnpm lint` | ESLint（含 react-hooks 规则） |
-| `pnpm test` | node:test，纯函数与 i18n 回归 |
+| `pnpm test` | node:test，纯函数与 i18n 回归（11 个用例） |
 | `pnpm check` | lint + test |
 
 `pnpm-workspace.yaml` 关闭了 peer 自动安装：`@deepseek-ai/dsh` 是宿主提供的运行时依赖。
@@ -145,7 +158,7 @@ pnpm check       # 运行 lint + 测试
 | `client.styles.js` | CSS 字符串与布局度量 `METRICS` |
 | `index.js` | 插件入口（`apply` 空实现） |
 
-测试位于 `test/`：`effort.test.mjs` 覆盖强度领域函数与调色板对比度底线，`locale.test.mjs` 覆盖词典键集、占位符一致性和硬编码文案检查。
+测试位于 `test/`：`effort.test.mjs` 覆盖强度领域函数与调色板对比度底线，`locale.test.mjs` 覆盖词典键集、占位符一致性和硬编码文案检查，`loader.mjs` 提供最小 `window.__ModuleLoader__` 沙箱。
 
 ---
 
