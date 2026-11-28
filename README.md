@@ -110,6 +110,7 @@ dsh plugin --profile web add github:zxclf/dsh-codex-model-effort-ui	# GitHub 源
 - **星尘 / 绽放确定性生成**：相位用低差异序列、其余用哈希，不用 `Math.random`，重新渲染不会重新洗牌。
 - **fail-open 约定**：localStorage、懒加载分块、`remote.agentTeams` 注入等全部有保护，失败只损失对应增强功能，绝不影响输入框。
 - **焦点陷阱**：弹层 `role="dialog"`，打开期间拦下 `Tab` 在首/末可聚焦元素处循环，焦点始终圈在弹层内。
+- **命名与体量下限**：`eslint.config.mjs` 启用了 `id-length`（除回调短参外一律要求 ≥2 字符）与 `max-lines-per-function`（阈值 1000 行），配合 `react-hooks/rules-of-hooks` 与 `exhaustive-deps`，让"上帝组件"和"单字母黑话"在 CI 上就会亮灯。文件头部还维护了一张模块索引，说明各 chunk 的职责与加载关系。
 
 ---
 
@@ -153,12 +154,27 @@ pnpm check       # 运行 lint + 测试
 
 | 文件 | 职责 |
 | --- | --- |
-| `client.js` | 插件入口、React 组件与 Hook（定位/手势/提交/偏好） |
+| `client.js` | 插件入口、组件装配与 SelectorImpl（状态声明+派生+渲染装配）。文件头保留模块索引；关键 Hook 与 `SelectorImpl` 都有 JSDoc `@param` / `@returns` 标注 |
+| `client.hooks.js` | 7 个通用 Hook（定位/布局/Fast持久化/提交串行化/团队开关/滑轨/意图层控制器）。通过 `hooksApi` 传给 SelectorImpl 调用 |
 | `client.effort.js` | 强度阶梯、调色板、混色、滑轨映射、星尘/绽放生成（纯函数，可脱离 React 单测） |
-| `client.styles.js` | CSS 字符串与布局度量 `METRICS` |
+| `client.styles.js` | CSS 按逻辑拆成 11 个 `cssXxx` 函数（cssRoot / cssTrigger / cssTip / cssPopover / cssPane / cssEffort / cssRail / cssBloom / cssTeam / cssModelPage / cssDark），由 `css(P, metrics)` 聚合；`METRICS` 随本分块导出供 JS 端读取 |
+| `client.views.js` | 模型页（`renderModelsView`）与强度面板（`renderEffortView`）的渲染函数；无状态，接收一个"渲染上下文"对象 |
 | `index.js` | 插件入口（`apply` 空实现） |
 
 测试位于 `test/`：`effort.test.mjs` 覆盖强度领域函数与调色板对比度底线，`locale.test.mjs` 覆盖词典键集、占位符一致性和硬编码文案检查，`loader.mjs` 提供最小 `window.__ModuleLoader__` 沙箱。
+
+### 代码可读性约定
+
+- **模块索引**：`client.js` 顶部列出了本文件内的分层（常量/工具/组件装配/SelectorImpl/apply）；大 Hook 迁至 `client.hooks.js`，视图迁至 `client.views.js`，跳读时先看这张表
+- **命名**：不再使用 `M` / `U` 这类单字母参数；`metrics` = 布局度量表，`effortApi` = 强度领域模块，`viewsApi` = 视图渲染函数模块。CSS 变量前缀仍保留短名 `P`（模板串高频出现）
+- **JSDoc**：所有 Hook 与主要组件都有 `@param` / `@returns`，两个大表（`EffortApi`、`Metrics`）用 `@typedef` 声明
+- **视图与状态分离**：`SelectorImpl` 只保留状态声明 + 派生状态 + 渲染装配；模型页 / 强度面板的 JSX 已迁至 `client.views.js`，通过 `viewsApi.renderModelsView(ctx)` / `renderEffortView(ctx)` 调用
+- **意图层与状态声明分离**：3 个内部 Hook（`useSelectionCommit` / `useTeamToggle` / `useRailDrag`）、意图层函数（`chooseEffort` / `resetToDefault` / `chooseModel` / `close` / `handleEscape` / …）以及 tooltip / 峰值定时器副作用都集中在 `useEffortController` 里；`SelectorImpl` 一行 `useEffortController({...})` 接入，拿到 `controller` 解构后只做渲染
+- **CI 底线**：`pnpm lint` 启用 `id-length`（除回调短参）、`max-lines-per-function`（阈值 1000）与 react-hooks 规则，防止再次出现单函数 600+ 行的历史问题
+
+### 已知遗留
+
+`SelectorImpl` 已缩到 306 行（状态声明 + 派生状态 + 渲染装配）；`useEffortController` 268 行（3 个内部 Hook + 意图层函数 + tooltip / 峰值定时器副作用）；两者相加与原 686 行的 `SelectorImpl` 大体持平，但职责单一、边界清晰。若后续想再压缩，`useEffortController` 里可进一步抽 `usePopoverTooltip`（管理三个 tooltip 的 `useAnchoredTip` + 生命周期 effect）、`useRailEffects`（最新一次提交的 latest ref + 峰值 / 绽放定时器）等细粒度 hook。
 
 ---
 

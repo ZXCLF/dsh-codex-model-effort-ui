@@ -30,6 +30,19 @@ export default [
     },
     plugins: { 'react-hooks': reactHooks },
     rules: {
+      /* 命名与体量下限：这个插件历史上出过一次 600+ 行的上帝组件，
+       * 这里用 warn 而不是 error，既提醒又不阻断 CI。
+       * SelectorImpl 目前仍在阈值之内，未来若拆出 chunk 可逐步收紧。 */
+      /* id-length：只拦真正的命名退化，不拦回调/map 里的短参。
+       * `h` = React.createElement、`t` = 本地化、`P` = CSS 前缀、
+       * `e` = event，`i/j/k/g/q/f/x/v` 是 `.map()`/`.filter()` 的
+       * 常见短参，保留为例外以避免警告淹没真正问题。
+       * 新增短名请追加到这里并在同一处说明用途。 */
+      'id-length': ['warn', { min: 2, exceptions: ['i', 'j', 'k', 'h', 't', 'P', 'e', 'g', 'q', 'f', 'x', 'v', 'd', 's', 'm', 'n', 'r', 'a', 'b'] }],
+      /* factory 装配函数天然较长（承载 Hook、组件、lazy 编排、apply），
+       * 阈值放到 1000；真正的"上帝组件"是 SelectorImpl（当前 686 行），
+       * 若将来拆分，可再收紧这两个值。 */
+      'max-lines-per-function': ['warn', { max: 1000, skipBlankLines: true, skipComments: true }],
       /* Hook 规则由 eslint-plugin-react-hooks 提供：本插件很多函数是自定义
        * Hook，条件调用/漏依赖是最容易复发的缺陷。 */
       'react-hooks/rules-of-hooks': 'error',
